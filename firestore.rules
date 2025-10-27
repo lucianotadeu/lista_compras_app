@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Função auxiliar para verificar autenticação
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Função para verificar se é o próprio usuário
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Regras para coleção de usuários
+    match /users/{userId} {
+      // Permitir leitura e escrita apenas para o próprio usuário
+      allow read, write: if isOwner(userId);
+      
+      // Regras para subcoleção de listas de compras
+      match /shopping_lists/{listId} {
+        // Permitir acesso apenas ao dono da lista
+        allow read, write: if isOwner(userId);
+        
+        // Validar dados ao criar/atualizar lista
+        allow create: if isOwner(userId) 
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100;
+        
+        allow update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100;
+        
+        // Regras para subcoleção de itens
+        match /items/{itemId} {
+          // Permitir acesso apenas ao dono da lista
+          allow read, write: if isOwner(userId);
+          
+          // Validar dados ao criar/atualizar item
+          allow create: if isOwner(userId)
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 200
+            && request.resource.data.quantity is int
+            && request.resource.data.quantity > 0
+            && request.resource.data.quantity <= 9999
+            && request.resource.data.isCompleted is bool;
+          
+          allow update: if isOwner(userId)
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 200
+            && request.resource.data.quantity is int
+            && request.resource.data.quantity > 0
+            && request.resource.data.quantity <= 9999
+            && request.resource.data.isCompleted is bool;
+        }
+      }
+    }
+    
+    // Negar acesso a qualquer outra coleção
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
